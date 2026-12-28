@@ -7,7 +7,6 @@ const types = {
   ".css": "text/css",
   ".js": "text/javascript; charset=utf-8",
   ".ttf": "font/ttf",
-  ".srt": "text/plain; charset=utf-8",
   ".txt": "text/plain",
 };
 const server = http.createServer((req, res) => {
@@ -27,8 +26,9 @@ const server = http.createServer((req, res) => {
     res.end(b);
   });
 });
-if (require.main === module)
+if (require.main === module) {
   server.listen(5173, "127.0.0.1", () =>
     console.log("Mở Chrome tại http://127.0.0.1:5173 · Ctrl+C để dừng"),
   );
+}
 module.exports = server;

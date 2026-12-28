@@ -1,5 +1,5 @@
 {
-  "name": "bilingual-lyrics-studio",
+  "name": "vietsub-lyrics-studio",
   "private": true,
   "scripts": {
     "start": "node server.cjs",

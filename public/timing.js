@@ -28,8 +28,8 @@ function fix(next) {
   msg(
     (next ? "Câu " + (i + 2) + " bắt đầu" : "Câu " + (i + 1) + " kết thúc") +
       " ở " +
-      at +
-      " s · Có thể hoàn tác.",
+      formatTime(at) +
+      " · Có thể hoàn tác.",
   );
 }
 $("cut").onclick = () => fix(false);

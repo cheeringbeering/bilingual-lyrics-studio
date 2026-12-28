@@ -9,15 +9,24 @@ function yieldUI() {
     ch.port2.postMessage(1);
   });
 }
+const songFields = ["title", "artist", "instructions", "target", "preface"];
+const appearance = ["transition", "family", "bold1", "italic1", "bold2", "italic2", "outline", "edge", "width"];
+function property(id) {
+  return $(id).type === "checkbox" ? "checked" : "value";
+}
 let keyDraft = "studio-lyrics-3",
   songName = "",
   pending;
 function persist() {
   dirty = true;
-  if (!data.length) return;
   try {
+    if (!data.length) {
+      return;
+    }
     let d = {
       rows: data,
+      song: Object.fromEntries(songFields.map(id => [id, $(id).value])),
+      appearance: Object.fromEntries(appearance.map(id => [id, $(id)[property(id)]])),
       bg: $("bg").value,
       settings: ["size", "col", "vn"].map((k) => $(k).value),
       name: $("song").files[0]?.name || songName,
@@ -28,17 +37,21 @@ function persist() {
     $("draft").textContent =
       "Đã lưu lời và mốc giờ trên trình duyệt · " + d.name;
   } catch {
-    $("draft").textContent = "Không lưu được trên Chrome. Hãy xuất SRT.";
+    $("draft").textContent = "Không lưu được trên Chrome. Hãy kiểm tra dung lượng lưu trữ.";
   }
 }
 function recover() {
   let d = JSON.parse(localStorage.getItem(keyDraft));
   if (!d) return;
+  for (const id of songFields) if (d.song?.[id] != null) $(id).value = d.song[id];
   songName = d.name;
   pending = d.time;
   ["size", "col", "vn"].forEach((k, i) => ($(k).value = d.settings[i]));
   $("bg").value = d.bg || "black";
-  show(d.rows);
+  for (const id of appearance) {
+    if (d.appearance?.[id] != null) $(id)[property(id)] = d.appearance[id];
+  }
+  show(d.rows.map(({ x, y, ...row }) => ({ ...row, lines: row.lines ?? [x, y] })));
   select(Math.min(d.index, data.length - 1));
   msg("Đã khôi phục. Chọn lại nhạc " + songName + " để tiếp tục.");
 }

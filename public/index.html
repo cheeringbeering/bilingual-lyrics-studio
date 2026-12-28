@@ -1,52 +1,88 @@
 <!doctype html><meta charset="utf-8" /><meta
   name="viewport"
   content="width=device-width, initial-scale=1"
-/><title>Bilingual Lyrics Studio</title>
+/><title>Vietsub Lyrics Studio</title>
 <link rel="stylesheet" href="style.css" />
 <header>
-  <h1>Bilingual Lyrics Studio</h1>
+  <h1>Vietsub Lyrics Studio</h1>
   <nav>
-    <button id="sample">Bài mẫu</button><button id="sub">Xuất SRT</button
-    ><button class="primary" id="render">Xuất MP4 · 1080p</button>
+    <button id="sample">Bài mẫu</button>
+    <button id="sub">Xuất SRT</button>
+    <button class="primary" id="render">Xuất MP4 · 1080p</button>
   </nav>
 </header>
 <nav><small id="draft">Chưa lưu</small></nav>
+<aside id="queue">
+  <nav>
+    <b>Hàng đợi</b>
+    <button id="newJob">+ Thêm bài</button>
+    <button id="clearJobs">Dọn bài hoàn tất</button>
+    <button class="primary" id="runAll">Chạy hàng đợi</button>
+  </nav>
+  <div id="jobs"></div>
+  <small id="progress" role="status">Hàng đợi và tệp xuất chỉ giữ trong tab này.</small>
+</aside>
 <main>
   <section>
-    <label>Nhạc <input type="file" id="song" accept="audio/*" /></label>
-    <label>Lời gốc <input type="file" id="en" accept=".txt" /></label>
-    <label>Vietsub <input type="file" id="vi" accept=".txt" /></label>
-    <button id="pair">Ghép hai TXT</button>
+    <div id="jobForm">
+      <label>Tên bài hát <input id="title" placeholder="Nhập tên bài hát"></label>
+      <label>Nghệ sĩ <input id="artist" placeholder="Không bắt buộc"></label>
+      <label>Nhạc MP3 / MP4 <input type="file" id="song" accept="audio/*,.mp4"></label>
+    </div>
+    <div id="languages"></div>
+    <button id="add">+ Thêm ngôn ngữ</button>
+    <button id="pair">Ghép lời</button>
+    <div id="translation">
+      <label>Dịch sang
+        <select id="target">
+          <option>Tiếng Việt</option><option>English</option><option>Français</option>
+          <option>日本語</option><option>한국어</option><option>简体中文</option>
+          <option>繁體中文</option><option>Español</option><option>Deutsch</option>
+          <option>Italiano</option><option>Português</option><option>ไทย</option>
+          <option>Bahasa Indonesia</option><option>Русский</option><option>العربية</option>
+        </select>
+      </label>
+      <details>
+        <summary>Ghi chú về giọng điệu, xưng hô và bối cảnh</summary>
+        <textarea id="instructions" placeholder="Ví dụ: Giữ cách xưng hô mình và cậu."></textarea>
+      </details>
+      <p>Ứng dụng tra bối cảnh trên Wikipedia bằng tên bài và nghệ sĩ. Bạn tự sao chép yêu cầu dịch và dán kết quả. Không cần API key.</p>
+      <details id="manualTranslation">
+        <summary>Dịch thủ công qua ChatGPT</summary>
+        <button class="primary" id="prompt">Tạo yêu cầu dịch</button>
+        <textarea id="requestText" readonly placeholder="Chép yêu cầu này vào ChatGPT"></textarea>
+        <textarea id="responseText" placeholder="Dán JSON gồm preface và lines vào đây"></textarea>
+        <button id="importTranslation">Áp dụng kết quả</button>
+      </details>
+      <output id="translationNote" role="status"></output>
+      <a id="reference" target="_blank" rel="noopener noreferrer" hidden>Xem nguồn bối cảnh</a>
+      <details id="translationPreview">
+        <summary>Đề tựa và bản dịch</summary>
+        <textarea id="preface" placeholder="Lời đề tựa"></textarea>
+        <textarea id="translated" readonly placeholder="Sửa từng dòng dịch ở Tiếng 2 trong bảng lời."></textarea>
+        <button id="downloadTranslation">Tải đề tựa và bản dịch · TXT</button>
+      </details>
+    </div>
+    <label>Đầu ra <select id="output"><option value="mp4">MP4</option><option value="srt">SRT</option><option value="both">MP4 + SRT</option></select></label>
+    <label><input type="checkbox" id="alignJob">Tự căn tiếng Anh khi chưa có mốc</label>
+    <button class="primary" id="runJob">Xử lý bài này</button>
+    <p>Nếu thiếu lời gốc, ứng dụng gửi tên bài và nghệ sĩ đến Wikisource để tìm lời thuộc phạm vi công cộng. Bạn duyệt trước khi dùng.</p>
+    <div id="choices" hidden>
+      <select id="candidate" aria-label="Kết quả"></select>
+      <a id="source" target="_blank" rel="noopener">Nguồn</a>
+      <textarea id="candidateText" aria-label="Sửa lời gốc"></textarea>
+      <button id="accept">Dùng lời đã sửa</button>
+    </div>
+    <output id="status" role="status"></output>
     <button class="primary" id="auto">AI · Tự căn lời</button>
     <button hidden id="cancel">Dừng AI</button>
     <button hidden id="undo">Hoàn tác</button>
     <p>
-      Lần đầu cần Internet để tải bộ AI (~106 MB). Nhạc và lời được xử lý trên
-      máy, tự trừ 0,2 giây. Mốc chỉ là ước tính. Số vàng cần kiểm tra.
+      Mỗi tiếng dùng một tệp TXT, mỗi câu một dòng. Các tệp cần cùng số dòng.
+      AI căn theo Tiếng 1 (tiếng Anh). Với ngôn ngữ khác, dùng phím G.
+      Lần đầu dùng AI cần Internet để tải khoảng 106 MB. Nhạc và lời được xử lý
+      trên máy. Kiểm tra lại các câu màu vàng.
     </p>
-    <p>
-      Hoặc mở SRT song ngữ đã căn giờ (mỗi câu gồm hai dòng). Giữ nguyên giờ
-      trong SRT.
-    </p>
-    <input type="file" id="srt" accept=".srt" />
-    <details>
-      <summary>Tải thủ công nếu mạng lỗi</summary>
-      <p>Tải hai tệp sau, chọn lại ở từng ô rồi bấm AI · Tự căn lời.</p>
-      <a
-        style="color: aquamarine"
-        id="engineLink"
-        href="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/ort-wasm-simd.wasm"
-        target="_blank"
-        >1. Bộ chạy WASM</a
-      ><input type="file" id="engineFile" /><br />
-      <a
-        style="color: aquamarine"
-        id="netLink"
-        href="https://huggingface.co/Xenova/wav2vec2-base-960h/resolve/main/onnx/model_quantized.onnx?download=true"
-        target="_blank"
-        >2. Mô hình ONNX</a
-      ><input type="file" id="netFile" />
-    </details>
     <label
       >Kiểu lớp lời<select id="bg">
         <option value="white">Nền trắng · Chữ đen</option>
@@ -54,21 +90,47 @@
       </select></label
     ><canvas width="1920" height="1080" id="c"></canvas>
     <audio id="a" controls></audio>
-    <nav>
-      <label
-        >Cỡ chữ
-        <input
-          id="size"
-          type="number"
-          min="20"
-          max="80"
-          value="40"
-          style="width: 75px" /></label
-      ><label>Màu gốc <input type="color" id="col" value="#000000" /></label
-      ><label>Vietsub <input type="color" id="vn" value="#000000" /></label>
-    </nav>
-    <small
-      >Public Sans đậm / nghiêng · Hiện dần và trượt lên · MP4 không tiếng ·
+    <div class="effects">
+      <label>Chuyển câu
+        <select id="transition">
+          <option value="up">Trượt lên</option>
+          <option value="fade">Mờ dần</option>
+          <option value="side">Trượt ngang</option>
+          <option value="zoom">Phóng to</option>
+          <option value="wipe">Quét từ trái</option>
+          <option value="none">Không hiệu ứng</option>
+        </select>
+      </label>
+      <button id="replay">Xem thử hiệu ứng</button>
+      <label>Phông chữ
+        <select id="family">
+          <option value="Public">Public Sans</option>
+          <option value="Arial, sans-serif">Arial</option>
+          <option value="Georgia, serif">Georgia</option>
+          <option value="Times New Roman, serif">Times New Roman</option>
+          <option value="Verdana, sans-serif">Verdana</option>
+          <option value="Courier New, monospace">Courier New</option>
+          <option value="system-ui">Hệ thống</option>
+        </select>
+      </label>
+      <label>Cỡ chữ <input id="size" type="number" min="20" max="80" value="40"></label>
+    </div>
+    <div class="typeRow">
+      <label>Tiếng 1 <input type="color" id="col" value="#000000"></label>
+      <label><input type="checkbox" id="bold1" checked><b>Đậm</b></label>
+      <label><input type="checkbox" id="italic1"><em>Nghiêng</em></label>
+    </div>
+    <div class="typeRow">
+      <label>Các tiếng khác <input type="color" id="vn" value="#000000"></label>
+      <label><input type="checkbox" id="bold2"><b>Đậm</b></label>
+      <label><input type="checkbox" id="italic2" checked><em>Nghiêng</em></label>
+    </div>
+    <div class="typeRow">
+      <label><input id="outline" type="checkbox">Viền chữ</label>
+      <label>Màu <input id="edge" type="color" value="#469bd9"></label>
+      <label>Độ dày <input id="width" type="number" min="1" max="10" value="2"></label>
+    </div>
+    <small>MP4 không tiếng ·
       <b id="hint">CapCut → Multiply 100%</b></small
     >
   </section>
@@ -80,8 +142,7 @@
     </nav>
     <p>
       Để căn tay, phát nhạc rồi nhấn G khi nghe đầu mỗi câu. Ứng dụng tự trừ 0,2
-      giây. Bấm số câu để chọn và nghe lại. Sửa giây bắt đầu, kết thúc hoặc lời
-      ngay trong bảng.
+      giây. Bấm số câu để chọn và nghe lại. Nhập mốc đầu và cuối theo phút:giây (ví dụ 01:23 hoặc 01:23.250).
     </p>
     <nav>
       <b id="live"></b><button id="cut">Kết thúc câu tại đây</button
@@ -92,9 +153,13 @@
       mới (tự trừ 0,2 giây). Chỉ sửa mốc đang phát.</small
     >
     <output id="msg">Chọn nhạc và lời hoặc thử bài mẫu.</output>
+    <nav class="insert">
+      <button id="insert">+ Chèn sau câu đã chọn</button>
+      <button id="append">+ Thêm câu cuối</button>
+    </nav>
     <div id="rows"></div>
     <small
-      >Xuất SRT trước khi đóng để lưu lời và mốc giờ. Bài mẫu chỉ có chữ. Bấm số câu để xem thử.</small
+      >Chỉ bản nháp gần nhất được lưu sau khi đóng tab. Bài mẫu chỉ có chữ. Bấm số câu để xem thử.</small
     >
   </article>
 </main>
@@ -240,8 +305,14 @@ SOFTWARE.
   >
 </details>
 <script src="vendor/mp4.js"></script>
+<script src="lyrics.js"></script>
+<script src="workflow.js"></script>
+<script src="translation.js"></script>
 <script src="editor.js"></script>
 <script src="sync.js"></script>
 <script src="draft.js"></script>
 <script src="theme.js"></script>
 <script src="timing.js"></script>
+
+<script src="queue.js"></script>
+<script src="translator-ui.js"></script>

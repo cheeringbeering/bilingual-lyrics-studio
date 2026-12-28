@@ -7,10 +7,19 @@ let data = [],
   idx = 0,
   busy = false;
 const fonts = Promise.all(
-  ["700", "italic"].map((s) => document.fonts.load(s + " 40px Public")),
+  ["400", "700", "italic", "italic 700"].map((s) => document.fonts.load(s + " 40px Public")),
 );
 $("song").onchange = (e) => {
-  if (e.target.files[0]) a.src = URL.createObjectURL(e.target.files[0]);
+  const file = e.target.files[0];
+  if (a.src) URL.revokeObjectURL(a.src);
+  a.removeAttribute("src");
+  a.load();
+  if (!file) return;
+  if (!file.type.startsWith("audio/") && !/\.(mp3|mp4|m4a|wav|ogg|flac)$/i.test(file.name)) {
+    e.target.value = "";
+    return msg("Chọn tệp âm thanh hoặc MP4.");
+  }
+  a.src = URL.createObjectURL(file);
 };
 function select(i, seek = false) {
   if (!data[i]) return;
@@ -19,10 +28,13 @@ function select(i, seek = false) {
   document.querySelector(".on")?.classList.remove("on");
   let el = $("rows").children[i];
   el.className = "on";
-  el.scrollIntoView({ block: "nearest" });
+  const viewport = $("rows").getBoundingClientRect();
+  const box = el.getBoundingClientRect();
+  if (box.top < viewport.top) $("rows").scrollTop += box.top - viewport.top;
+  else if (box.bottom > viewport.bottom) $("rows").scrollTop += box.bottom - viewport.bottom;
   if (seek && data[i].s !== "" && a.duration) a.currentTime = +data[i].s;
 }
-function show(list) {
+function show(list, restoring = false) {
   if (!busy) {
     backup = null;
     $("undo").hidden = true;
@@ -30,7 +42,7 @@ function show(list) {
   data = list;
   idx = 0;
   $("rows").replaceChildren();
-  $("count").textContent = list.length + " cặp lời";
+  $("count").textContent = list.length + " câu";
   list.forEach((r, i) => {
     let d = document.createElement("div"),
       b = document.createElement("button"),
@@ -39,123 +51,210 @@ function show(list) {
     if (r.warn || (r.e !== "" && r.e - r.s > 8.5)) b.style.color = "#ffd06a";
     b.textContent = i + 1;
     b.onclick = () => select(i, true);
+    d.addEventListener("focusin", () => { if (idx !== i) select(i); });
     d.append(b, t, l);
     $("rows").append(d);
-    for (let k of ["s", "e", "x", "y"]) {
-      let f = document.createElement("input");
-      f.value = r[k];
-      f.oninput = () => {
-        if (k !== "s") r[k] = f.value;
+    for (const k of ["s", "e"]) {
+      const f = document.createElement("input");
+      f.value = formatTime(r[k]);
+      f.placeholder = k === "s" ? "Từ" : "Đến";
+      f.setAttribute("aria-label", f.placeholder + " · câu " + (i + 1));
+      f.onchange = () => {
+        const seconds = parseTime(f.value);
+        if (seconds === null) {
+          msg("Mốc không hợp lệ. Nhập phút:giây, ví dụ 01:23.250.");
+        } else {
+          if (k === "s") changeStart(i, seconds);
+          else r.e = seconds;
+          msg("Đã cập nhật mốc câu " + (i + 1));
+        }
+        f.value = formatTime(r[k]);
       };
-      if (k === "s") f.onchange = () => changeStart(i, f.value);
-      if (k === "s" || k === "e") {
-        f.type = "number";
-        f.step = ".01";
-        f.placeholder = k === "s" ? "Từ" : "Đến";
-        t.append(f);
-      } else l.append(f);
+      t.append(f);
     }
+    r.lines.forEach((line, j) => {
+      const f = document.createElement("input");
+      f.value = line;
+      f.title = "Tiếng " + (j + 1) + " · câu " + (i + 1);
+      f.oninput = () => (r.lines[j] = f.value);
+      l.append(f);
+    });
   });
   select(0);
-  msg("Đã nạp " + list.length + " cặp lời.");
+  msg("Đã nạp " + list.length + " câu.");
   persist();
+  if (!restoring) document.dispatchEvent(new Event("rowsEdited"));
 }
-function parse(s) {
-  try {
-    let clock = (v) =>
-      v
-        .replace(",", ".")
-        .split(":")
-        .reduce((u, w) => u * 60 + Number(w), 0);
-    let list = s
-      .trim()
-      .replaceAll("\r", "")
-      .split(/\n\s*\n/)
-      .map((b) => {
-        let [n, t, x, y, ...rest] = b.split("\n"),
-          [s, e] = t.split(" --> ").map(clock);
-        if (!x || !y || rest.length || !isFinite(s + e)) throw Error();
-        return { s: +s.toFixed(3), e: +e.toFixed(3), x, y };
-      });
-    show(list);
-  } catch {
-    msg("Cần SRT có đúng hai dòng lời mỗi mốc.");
-  }
-}
-$("sample").onclick = async () =>
-  parse(await (await fetch("sample.srt")).text());
-$("srt").onchange = async (e) => parse(await e.target.files[0].text());
-$("pair").onclick = async () => {
-  if (!$("en").files.length || !$("vi").files.length)
-    return msg("Chọn đủ hai file TXT.");
-  let [x, y] = await Promise.all(
-    ["en", "vi"].map(async (id) =>
-      (await $(id).files[0].text())
-        .split(/\r?\n/)
-        .map((v) => v.trim())
-        .filter(Boolean),
-    ),
-  );
-  if (!x.length || x.length !== y.length)
-    return msg("Kiểm tra số dòng gốc / dịch: " + x.length + " / " + y.length);
-  show(x.map((v, i) => ({ s: "", e: "", x: v, y: y[i] })));
+$("sample").onclick = () => {
+  resetTranslation();
+  const sample = [
+  [
+    "The last train crosses the river",
+    "Chuyến tàu cuối băng qua sông"
+  ],
+  [
+    "A blue light flickers on the bridge",
+    "Ánh đèn xanh chập chờn trên cầu"
+  ],
+  [
+    "You draw a map on the window",
+    "Bạn vẽ bản đồ lên ô cửa kính"
+  ],
+  [
+    "The rain erases every street",
+    "Mưa xóa nhòa từng con phố"
+  ],
+  [
+    "We miss our stop again",
+    "Mình lại lỡ trạm rồi"
+  ],
+  [
+    "I fold the ticket into a boat",
+    "Tôi gấp tấm vé thành con thuyền"
+  ],
+  [
+    "Morning finds us by the sea",
+    "Sáng ra mình đã ở bên biển"
+  ]
+];
+  show(sample.map((lines, i) => ({ lines, s: i * 4, e: i * 4 + 4 })));
 };
+const languages = $("languages");
+function addLanguage() {
+  const row = document.createElement("div");
+  row.innerHTML = '<label><span></span><input type="file" accept=".txt"></label>';
+  if (languages.children.length >= 2) {
+    const remove = document.createElement("button");
+    remove.textContent = "Bỏ";
+    remove.onclick = () => {
+      row.remove();
+      numberLanguages();
+    };
+    row.append(remove);
+  }
+  languages.append(row);
+  numberLanguages();
+}
+function numberLanguages() {
+  languages.querySelectorAll("span").forEach((span, i) => {
+    span.textContent = i ? "Tiếng " + (i + 1) + " (tùy chọn)" : "Lời gốc · TXT";
+  });
+}
+addLanguage();
+addLanguage();
+$("add").onclick = addLanguage;
+function insertRow(at) {
+  if (busy) return;
+  const count = data[0]?.lines.length ?? languages.children.length;
+  const previous = data;
+  const next = structuredClone(data);
+  next.splice(at, 0, { s: "", e: "", lines: Array(count).fill("") });
+  a.pause();
+  show(next);
+  backup = previous;
+  $("undo").hidden = false;
+  select(at);
+  $("rows").children[at].querySelector("i:last-child input").focus();
+  persist();
+  msg("Đã thêm câu " + (at + 1) + ". Nhập lời và mốc giờ cho câu mới.");
+}
+$("insert").onclick = () => insertRow(Math.min(idx + 1, data.length));
+$("append").onclick = () => insertRow(data.length);
 function stamp() {
   if (!data[idx] || !a.duration || busy) return;
   let s = Math.max(0, a.currentTime - 0.2).toFixed(2);
   if (idx && data[idx - 1].s !== "" && +data[idx - 1].s >= +s)
     return msg("Mốc phải sau câu trước.");
   changeStart(idx, s);
-  $("rows").children[idx].querySelector("input").value = s;
+  document.dispatchEvent(new Event("rowsEdited"));
+  $("rows").children[idx].querySelector("input").value = formatTime(s);
   persist();
-  msg("Đã đánh dấu câu " + (idx + 1) + " ở " + s + " s");
+  msg("Đã đánh dấu câu " + (idx + 1) + " ở " + formatTime(s));
   if (idx + 1 < data.length) select(idx + 1);
   else idx = data.length;
 }
 $("stamp").onclick = stamp;
 document.onkeydown = (e) => {
-  if (e.code === "KeyG" && !e.repeat && e.target.tagName !== "INPUT") stamp();
+  if (!document.querySelector("main").inert && e.code === "KeyG" && !e.repeat && !["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) stamp();
 };
 function end(i) {
   return data[i].e !== ""
     ? +data[i].e
-    : data[i + 1]?.s
+    : data[i + 1]?.s != null && data[i + 1].s !== ""
       ? +data[i + 1].s
       : a.duration;
 }
-function draw(t, preview) {
+let replayStart = null;
+$("replay").onclick = () => {
+  if (!data.length) return msg("Thêm lời hoặc mở Bài mẫu để xem thử.");
+  a.pause();
+  if (!data[idx]) select(data.length - 1);
+  replayStart = performance.now();
+};
+a.addEventListener("play", () => { replayStart = null; });
+function draw(t, preview, elapsed = null) {
   ctx.fillStyle = $("bg").value;
   ctx.fillRect(0, 0, 1920, 1080);
-  if (preview && !a.src && data[idx]?.s !== "" && data[idx]) t = +data[idx].s + 0.3;
-  let i = data.findIndex((r, j) => r.s !== "" && +r.s <= t && t < end(j)),
-    still = i < 0 && preview && a.paused && data[idx]?.s === "";
-  if (still) i = idx;
-  if (i < 0) return;
-  let r = data[i],
-    p = still ? 1 : Math.min(1, (t - r.s) / 0.2);
+  const still = preview && a.paused && data[idx] &&
+    (!a.src || data[idx].s === "" || Math.abs(t - data[idx].s) < 0.001);
+  const i = still || elapsed !== null ? idx :
+    data.findIndex((r, j) => r.s !== "" && +r.s <= t && t < end(j));
+  const r = data[i];
+  if (!r) return;
+  const effect = $("transition").value;
+  const duration = elapsed !== null ? 1.4 : end(i) - r.s;
+  const age = elapsed !== null ? elapsed : t - r.s;
+  const animated = effect !== "none" && (elapsed !== null || !still);
+  const enter = animated ? Math.min(1, age / Math.min(0.2, duration / 2)) : 1;
+  const exit = animated ? Math.min(1, (duration - age) / Math.min(0.15, duration / 2)) : 1;
   ctx.save();
-  ctx.globalAlpha = still ? 1 : Math.min(p, (end(i) - t) / 0.15);
+  ctx.globalAlpha = Math.max(0, Math.min(enter, exit));
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  for (let j of [0, 1]) {
-    ctx.font =
-      (j ? "italic " : "700 ") +
-      Math.max(20, Math.min(80, +$("size").value)) +
-      "px Public";
-    ctx.fillStyle = $(j ? "vn" : "col").value;
-    ctx.fillText(
-      j ? r.y : r.x,
-      960,
-      910 + j * Math.max(63, +$("size").value * 1.35) + 14 * (1 - p),
-      1780,
-    );
+  const count = r.lines.length;
+  const size = Math.min(80, Math.max(20, +$("size").value), 960 / (count * 1.35));
+  const gap = Math.min(Math.max(63, size * 1.35), 960 / count);
+  const bottom = Math.min(1020, 910 + gap);
+  const center = bottom - (count - 1) * gap / 2;
+  if (effect === "up") ctx.translate(0, 22 * (exit - enter));
+  if (effect === "side") ctx.translate(54 * (enter - exit), 0);
+  if (effect === "zoom") {
+    const scale = 0.78 + 0.22 * Math.min(enter, exit);
+    ctx.translate(960, center);
+    ctx.scale(scale, scale);
+    ctx.translate(-960, -center);
   }
+  if (effect === "wipe") {
+    ctx.beginPath();
+    ctx.rect(0, 0, 1920 * enter, 1080);
+    ctx.clip();
+  }
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = $("edge").value;
+  ctx.lineWidth = 2 * Math.min(10, Math.max(1, +$("width").value));
+  r.lines.forEach((line, j) => {
+    const group = j ? 2 : 1;
+    const weight = $("bold" + group).checked ? "700" : "400";
+    const style = $("italic" + group).checked ? "italic" : "normal";
+    ctx.font = style + " " + weight + " " + size + "px " + $("family").value;
+    ctx.fillStyle = $(j ? "vn" : "col").value;
+    const y = bottom - (count - 1 - j) * gap;
+    if ($("outline").checked) ctx.strokeText(line, 960, y, 1780);
+    ctx.fillText(line, 960, y, 1780);
+  });
   ctx.restore();
 }
 let lastTime = -1,
   dirty = true;
 function loop() {
-  if (!busy && (dirty || lastTime !== a.currentTime)) {
+  if (replayStart !== null) {
+    const elapsed = (performance.now() - replayStart) / 1000;
+    if (busy || elapsed >= 1.4) {
+      replayStart = null;
+      dirty = true;
+    } else draw(0, true, elapsed);
+  }
+  if (!busy && replayStart === null && (dirty || lastTime !== a.currentTime)) {
     draw(a.currentTime, true);
     lastTime = a.currentTime;
     dirty = false;
@@ -177,8 +276,7 @@ function valid() {
       !(end(i) > +r.s) ||
       !isFinite(end(i)) ||
       (i && end(i - 1) > +r.s) ||
-      !r.x.trim() ||
-      !r.y.trim()
+      r.lines.some(line => !line.trim())
     ) {
       select(i);
       msg(
@@ -197,28 +295,7 @@ function save(name, blob) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
-$("sub").onclick = () => {
-  if (!valid()) return;
-  let time = (t) =>
-    new Date(Math.round(t * 1000))
-      .toISOString()
-      .slice(11, 23)
-      .replace(".", ",");
-  save(
-    "Song-ngu.srt",
-    new Blob(
-      [
-        data
-          .map((r, i) =>
-            [i + 1, time(r.s) + " --> " + time(end(i)), r.x, r.y].join("\n"),
-          )
-          .join("\n\n"),
-      ],
-      { type: "text/plain" },
-    ),
-  );
-};
-$("render").onclick = async () => {
+async function renderVideo() {
   if (busy || !valid()) return;
   let dur = a.duration || end(data.length - 1);
   if (dur < end(data.length - 1) - 0.05)
@@ -228,7 +305,7 @@ $("render").onclick = async () => {
   busy = true;
   a.pause();
   document
-    .querySelectorAll("input,button,select")
+    .querySelectorAll("input,button,select,textarea")
     .forEach((x) => (x.disabled = true));
   let enc;
   try {
@@ -278,15 +355,15 @@ $("render").onclick = async () => {
     }
     await enc.flush();
     m.finalize();
-    save("Lyrics.mp4", new Blob([target.buffer], { type: "video/mp4" }));
-    msg("Đã xuất Lyrics.mp4");
+    return new Blob([target.buffer], { type: "video/mp4" });
   } catch (e) {
-    msg("Lỗi xuất MP4. Thử Chrome hoặc xuất SRT. " + e.message);
+    msg("Lỗi xuất MP4. Thử lại bằng Chrome. " + e.message);
   } finally {
     if (enc && enc.state !== "closed") enc.close();
     busy = false;
+    dirty = true;
     document
-      .querySelectorAll("input,button,select")
+      .querySelectorAll("input,button,select,textarea")
       .forEach((x) => (x.disabled = false));
   }
 };

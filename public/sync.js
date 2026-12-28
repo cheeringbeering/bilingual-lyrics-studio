@@ -2,6 +2,14 @@ let job, abortJob, backup, cancelled;
 $("undo").onclick = () => {
   if (backup) {
     show(backup);
+    if (!data.length) {
+      try {
+        localStorage.removeItem(keyDraft);
+        $("draft").textContent = "Chưa lưu";
+      } catch {
+        msg("Không xóa được bản nháp.");
+      }
+    }
     backup = null;
     $("undo").hidden = true;
   }
@@ -12,7 +20,7 @@ function changeStart(i, s) {
     next = data[i + 1];
   if (prev && prev.e !== "" && (+prev.e === +r.s || +prev.e > +s) && s !== "") {
     prev.e = s;
-    $("rows").children[i - 1].querySelectorAll("input")[1].value = s;
+    $("rows").children[i - 1].querySelectorAll("input")[1].value = formatTime(s);
   }
   if (r.e !== "" && +r.e <= +s) {
     r.e = "";
@@ -44,7 +52,7 @@ const bytes = (s) => {
 $("auto").onclick = async () => {
   if (busy) return;
   let file = $("song").files[0];
-  if (!file || !data.length) return msg("Chọn nhạc và ghép hai TXT trước.");
+  if (!file || !data.length) return msg("Chọn nhạc và ghép lời trước.");
   if (
     data.some((r) => r.s !== "") &&
     !confirm("Căn lại toàn bộ mốc giờ hiện có?")
@@ -54,7 +62,7 @@ $("auto").onclick = async () => {
   a.pause();
   busy = true;
   document
-    .querySelectorAll("input,button,select")
+    .querySelectorAll("input,button,select,textarea")
     .forEach((b) => (b.disabled = true));
   $("cancel").hidden = false;
   $("cancel").disabled = false;
@@ -78,12 +86,7 @@ $("auto").onclick = async () => {
           : d.status
             ? msg(d.status)
             : resolve(d.result);
-      let files = {};
-      for (let key of ["net", "engine"]) {
-        files[key + "Link"] = { href: $(key + "Link").href };
-        files[key + "File"] = { files: [$(key + "File").files[0]] };
-      }
-      job.postMessage({ x, rows: data, files }, [x.buffer]);
+      job.postMessage({ x, rows: data }, [x.buffer]);
     });
     backup = data;
     show(result);
@@ -95,14 +98,14 @@ $("auto").onclick = async () => {
     );
   } catch (e) {
     if (cancelled) return msg("Đã dừng. Giữ nguyên mốc cũ.");
-    msg("Chưa căn được. Mở mục Tải thủ công và chọn hai tệp. " + e.message);
+    msg("Chưa căn được. " + e.message);
   } finally {
     job?.terminate();
     job = abortJob = null;
     busy = false;
     $("cancel").hidden = true;
     document
-      .querySelectorAll("input,button,select")
+      .querySelectorAll("input,button,select,textarea")
       .forEach((b) => (b.disabled = false));
   }
 };

@@ -2,10 +2,8 @@ importScripts("vendor/ort.js");
 
 let model,
   cancelled = false,
-  data,
-  files;
-const $ = (id) => files[id],
-  msg = (status) => postMessage({ status });
+  data;
+const msg = (status) => postMessage({ status });
 let db = new Promise((resolve) => {
   let r = indexedDB.open("lyrics-worker-v1", 1);
   r.onupgradeneeded = () => r.result.createObjectStore("assets");
@@ -25,7 +23,6 @@ async function dbop(key, v) {
 }
 onmessage = async (e) => {
   try {
-    files = e.data.files;
     data = e.data.rows;
     let z = await infer(e.data.x);
     msg("Đang ghép mốc giờ…");
@@ -37,8 +34,7 @@ onmessage = async (e) => {
 async function infer(x) {
   if (!model) {
     ort.env.wasm.numThreads = 1;
-    async function get(url, file) {
-      if (file) return new Uint8Array(await file.arrayBuffer());
+    async function get(url) {
       const stored = await dbop(url);
       if (stored) return stored;
       const r = await fetch(url);
@@ -48,9 +44,9 @@ async function infer(x) {
       return v;
     }
     msg("Đang tải bộ chạy AI…");
-    let engine = await get($("engineLink").href, $("engineFile").files[0]);
+    let engine = await get("https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/ort-wasm-simd.wasm");
     msg("Đang tải mô hình tiếng Anh 95 MB…");
-    let net = await get($("netLink").href, $("netFile").files[0]);
+    let net = await get("https://huggingface.co/Xenova/wav2vec2-base-960h/resolve/main/onnx/model_quantized.onnx?download=true");
     msg("Đang khởi động AI…");
     ort.env.wasm.wasmPaths = {
       "ort-wasm-simd.wasm": URL.createObjectURL(
@@ -101,7 +97,7 @@ async function infer(x) {
 function align(z) {
   let alphabet = "0123|ETAONIHSRDLUMWCFGYPBVK'XJQZ",
     lines = data.map((r) =>
-      r.x
+      r.lines[0]
         .toUpperCase()
         .replaceAll("’", "'")
         .replace(/[^A-Z']+/g, " ")
