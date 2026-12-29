@@ -125,11 +125,24 @@
       <label><input type="checkbox" id="bold2"><b>Đậm</b></label>
       <label><input type="checkbox" id="italic2" checked><em>Nghiêng</em></label>
     </div>
-    <div class="typeRow">
-      <label><input id="outline" type="checkbox">Viền chữ</label>
-      <label>Màu <input id="edge" type="color" value="#469bd9"></label>
-      <label>Độ dày <input id="width" type="number" min="1" max="10" value="2"></label>
-    </div>
+    <fieldset>
+      <legend>Viền chữ</legend>
+      <div class="position-controls">
+        <label><input id="outline" type="checkbox">Bật viền</label>
+        <label>Màu <input id="edge" type="color" value="#469bd9"></label>
+        <label>Mã màu <input id="edgeHex" value="#469bd9" size="8" maxlength="7" spellcheck="false"></label>
+        <label>Độ dày (px) <input id="width" type="number" min="0" max="20" value="2"></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Vị trí lời trong khung 1920 × 1080</legend>
+      <div class="position-controls">
+        <label>Dòng di chuyển <input id="positionLine" type="number" min="1" step="1"></label>
+        <label>Ngang (px) <input id="positionX" type="number" min="0" max="1920" placeholder="960"></label>
+        <label>Dọc (px) <input id="positionY" type="number" min="0" max="1080"></label>
+      </div>
+      <small>Dòng 1 là lời gốc, dòng 2 là bản dịch thứ nhất. Tọa độ tâm dòng tính từ góc trên trái. Ô trống dùng vị trí mặc định.</small>
+    </fieldset>
     <small>MP4 không tiếng ·
       <b id="hint">CapCut → Multiply 100%</b></small
     >

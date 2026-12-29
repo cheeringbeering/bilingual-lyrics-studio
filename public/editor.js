@@ -9,6 +9,17 @@ let data = [],
 const fonts = Promise.all(
   ["400", "700", "italic", "italic 700"].map((s) => document.fonts.load(s + " 40px Public")),
 );
+function syncEdgeHex() {
+  $("edgeHex").value = $("edge").value;
+  $("edgeHex").removeAttribute("aria-invalid");
+}
+$("edge").oninput = syncEdgeHex;
+$("edgeHex").oninput = () => {
+  const hex = $("edgeHex").value.trim().replace(/^#/, "");
+  const valid = /^[0-9a-f]{6}$/i.test(hex);
+  $("edgeHex").setAttribute("aria-invalid", String(!valid));
+  if (valid) $("edge").value = "#" + hex;
+};
 $("song").onchange = (e) => {
   const file = e.target.files[0];
   if (a.src) URL.revokeObjectURL(a.src);
@@ -192,6 +203,11 @@ $("replay").onclick = () => {
   replayStart = performance.now();
 };
 a.addEventListener("play", () => { replayStart = null; });
+function textPosition(id, fallback) {
+  const input = $(id);
+  if (input.value === "") return fallback;
+  return Math.max(0, Math.min(+input.max, input.valueAsNumber));
+}
 function draw(t, preview, elapsed = null) {
   ctx.fillStyle = $("bg").value;
   ctx.fillRect(0, 0, 1920, 1080);
@@ -231,16 +247,20 @@ function draw(t, preview, elapsed = null) {
   }
   ctx.lineJoin = "round";
   ctx.strokeStyle = $("edge").value;
-  ctx.lineWidth = 2 * Math.min(10, Math.max(1, +$("width").value));
+  const outline = Math.min(20, Math.max(0, +$("width").value));
+  if (outline) ctx.lineWidth = outline * 2;
   r.lines.forEach((line, j) => {
     const group = j ? 2 : 1;
     const weight = $("bold" + group).checked ? "700" : "400";
     const style = $("italic" + group).checked ? "italic" : "normal";
     ctx.font = style + " " + weight + " " + size + "px " + $("family").value;
     ctx.fillStyle = $(j ? "vn" : "col").value;
-    const y = bottom - (count - 1 - j) * gap;
-    if ($("outline").checked) ctx.strokeText(line, 960, y, 1780);
-    ctx.fillText(line, 960, y, 1780);
+    const moved = $("positionLine").valueAsNumber === j + 1;
+    const defaultY = bottom - (count - 1 - j) * gap;
+    const x = moved ? textPosition("positionX", 960) : 960;
+    const y = moved ? textPosition("positionY", defaultY) : defaultY;
+    if ($("outline").checked && outline) ctx.strokeText(line, x, y, 1780);
+    ctx.fillText(line, x, y, 1780);
   });
   ctx.restore();
 }

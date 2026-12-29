@@ -30,6 +30,7 @@ function openJob(item) {
   replayStart = null;
   active = item;
   for (const id of fields) $(id)[property(id)] = item[id];
+  syncEdgeHex();
   languages.replaceChildren();
   for (let i = 0; i < Math.max(2, item.files.length); i++) {
     addLanguage();

@@ -10,7 +10,7 @@ function yieldUI() {
   });
 }
 const songFields = ["title", "artist", "instructions", "target", "preface"];
-const appearance = ["transition", "family", "bold1", "italic1", "bold2", "italic2", "outline", "edge", "width"];
+const appearance = ["transition", "family", "bold1", "italic1", "bold2", "italic2", "outline", "edge", "width", "positionLine", "positionX", "positionY"];
 function property(id) {
   return $(id).type === "checkbox" ? "checked" : "value";
 }
@@ -51,6 +51,7 @@ function recover() {
   for (const id of appearance) {
     if (d.appearance?.[id] != null) $(id)[property(id)] = d.appearance[id];
   }
+  syncEdgeHex();
   show(d.rows.map(({ x, y, ...row }) => ({ ...row, lines: row.lines ?? [x, y] })));
   select(Math.min(d.index, data.length - 1));
   msg("Đã khôi phục. Chọn lại nhạc " + songName + " để tiếp tục.");
